@@ -2,7 +2,7 @@
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CD64 Metronome</title>
-<meta name="claude:search" content="Metronomo per musicisti con basso funk e pad d'organo Hammond suonati in sincrono con il click. Alterna due sezioni, strofa e ritornello, ognuna con numero di battute, groove, tonalità e giro di accordi propri. Si scelgono tempo, tap tempo e metro e si regolano mixer, drawbar e Leslie. Aspetto da organo vintage, in tonalità di blu notte. Una schermata Live mostra la scaletta come pulsanti, un brano ciascuno con i suoi BPM, e il click va senza fine o si ferma dopo le battute scelte. Backing track, groove box, play-along.">
+<meta name="claude:search" content="Metronomo per musicisti con basso funk e pad d'organo Hammond suonati in sincrono con il click. Alterna due sezioni, strofa e ritornello, ognuna con numero di battute, groove, tonalità e giro di accordi propri. Si scelgono tempo, tap tempo e metro e si regolano mixer, drawbar e Leslie. Aspetto da organo vintage, in tonalità di blu notte. Un timer di studio ferma il metronomo a fine tempo oppure suona un campanello e riparte. Una schermata Live mostra la scaletta come pulsanti, un brano ciascuno con i suoi BPM, e il click va senza fine o si ferma dopo le battute scelte. Backing track, groove box, play-along.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#07142e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="CD64 Metronome">
 <style>@font-face{font-family:'Bowlby One';src:url(bowlby.woff2)}@font-face{font-family:Rubik;font-weight:400;src:url(rubik400.woff2)}@font-face{font-family:Rubik;font-weight:500;src:url(rubik500.woff2)}@font-face{font-family:Rubik;font-weight:600;src:url(rubik600.woff2)}</style>
@@ -48,7 +48,14 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 #form p{display:flex;gap:3px;margin:4px 0 0}#form i{flex:1;height:18px;border-radius:4px;background:var(--pan);border:1px solid var(--line)}
 #form .cur{color:var(--ink);font-weight:600}#form i.done{background:var(--line)}#form i.on{background:var(--mint);border-color:var(--mint)}
 </style>
+<style>
+#tstrip{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin-bottom:12px;text-align:left}#tstrip[hidden]{display:none}
+#tleft{font:400 26px/1 "Bowlby One",Rubik,sans-serif;font-variant-numeric:tabular-nums}#tround{color:var(--dim);font-size:15px}
+#tbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}#tbar i{display:block;height:100%;width:100%;background:var(--mint);transform-origin:left}
+#tstrip.ring #tleft,#tstrip.ring #tround{color:var(--mint)}
+</style>
 <section id="stage" aria-label="Tempo">
+<div id="tstrip" hidden><span id="tleft" role="timer"></span><span id="tbar"><i id="tfill"></i></span><span id="tround"></span></div>
 <div id="lamps" aria-hidden="true"></div>
 <div class="bpm"><button id="dn" aria-label="Meno un BPM">−</button><div id="bpm">96</div><button id="up" aria-label="Più un BPM">+</button></div>
 <div id="tname"></div>
@@ -63,6 +70,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 .len{display:grid;grid-template-columns:1fr 48px 92px 48px;gap:6px;align-items:center;margin-bottom:12px;text-align:center}.len h3{text-align:left}.len button{padding:0;font-size:22px}
 </style>
 <section id="song"><h2>Strofa e ritornello</h2><div class="three" id="modes"></div><div id="secs"></div></section>
+
+<style>#tpre{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}#tpre button{padding:0}#tset[hidden]{display:none}#tset .len{margin:0}#thelp{margin:0 0 12px;font-size:14px;color:var(--dim)}</style>
+<section id="timer"><h2>Timer di studio</h2>
+<div class="three" id="tmodes"></div><p id="thelp"></p>
+<div id="tset"><div class="len"><h3>Durata</h3><button id="tdn" aria-label="15 secondi in meno">−</button><span id="tdur" aria-live="polite"></span><button id="tup" aria-label="15 secondi in più">+</button></div>
+<div id="tpre"></div>
+<label style="margin-top:12px">Volume campanello<input type="range" id="tvol" min="10" max="100"></label></div></section>
 
 <style>.mix{display:grid;grid-template-columns:92px 1fr 72px;gap:12px;align-items:center;margin-bottom:6px}.mix button{padding:0}</style>
 <section><h2>Mixer</h2><div id="mix"></div></section>
@@ -186,13 +200,14 @@ const FEET=["16'","5⅓'","8'","4'","2⅔'","2'","1⅗'","1⅓'","1'"],HARM=[1,3
 const REGS=[['Morbido',[8,3,8,4,0,0,0,0,0]],['Gospel',[8,8,8,6,4,3,2,4,6]],['Jazz',[8,8,8,0,0,0,0,0,0]]];
 const LES=['Leslie fermo','Leslie lento','Leslie veloce'];
 const CH=[['click','Click'],['bass','Basso'],['pad','Hammond']];
-let S={bpm:96,beats:4,sub:1,where:'all',csound:0,count:true,mode:0,sec:[{len:8,groove:0,key:4,prog:2},{len:4,groove:2,key:4,prog:5}],tone:0,swing:54,les:1,bars:[8,3,8,4,0,0,0,0,0],vol:{click:70,bass:80,pad:50},mute:{},view:'studio',songs:[],lv:{vol:90,csound:0,sub:1}};
+let S={bpm:96,beats:4,sub:1,where:'all',csound:0,count:true,mode:0,sec:[{len:8,groove:0,key:4,prog:2},{len:4,groove:2,key:4,prog:5}],tone:0,swing:54,les:1,bars:[8,3,8,4,0,0,0,0,0],vol:{click:70,bass:80,pad:50},mute:{},view:'studio',songs:[],lv:{vol:90,csound:0,sub:1},tm:{mode:0,sec:300,vol:70}};
 const KEY='metronomo-funk-1',SN=['Strofa','Ritornello'],MODES=['Alterna','Solo strofa','Solo ritornello'];
 const lim=(v,a,b,d)=>{v=Math.round(+v);return v>=a?Math.min(v,b):v<a?a:d};
 const clean=x=>x&&String(x.n||'').trim()?{n:String(x.n).trim().slice(0,60),bpm:lim(x.bpm,30,300,100),beats:lim(x.beats,1,12,4),bars:lim(x.bars,0,999,0)}:null;
 const merge=o=>{if(!o||typeof o!='object')return;
   if(!o.sec&&typeof o.key=='number')for(const k of['groove','key','prog']){S.sec[0][k]=o[k];if(k=='key')S.sec[1][k]=o[k]} // impostazioni della prima versione
   for(const k in S)if(typeof o[k]==typeof S[k])S[k]=o[k];
+  const q=S.tm||{};S.tm={mode:lim(q.mode,0,2,0),sec:lim(q.sec,15,5400,300),vol:lim(q.vol,10,100,70)};
   S.songs=Array.isArray(S.songs)?S.songs.map(clean).filter(Boolean):[]};
 try{merge(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -212,7 +227,7 @@ function init(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
   ac=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
   const lim=ac.createDynamicsCompressor();lim.threshold.value=-8;lim.ratio.value=12;lim.attack.value=.002;lim.release.value=.12;
-  out=ac.createGain();out.connect(lim);lim.connect(ac.destination);
+  out=ac.createGain();out.connect(lim);lim.connect(ac.destination);bus.bell=ac.createGain();bus.bell.connect(lim);
   for(const[c]of CH){bus[c]=ac.createGain();}
   bus.click.connect(out);
   const curve=k=>{const c=new Float32Array(1025);for(let i=0;i<1025;i++)c[i]=Math.tanh((i/512-1)*k)/Math.tanh(k);return c};
@@ -248,7 +263,7 @@ function click(t,lv){const snd=song?S.lv.csound:S.csound; // lv 2 uno, 1 tempo, 
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v*(snd==1?.45:.8),t+.001);g.gain.exponentialRampToValueAtTime(.0005,t+d);
   for(const f of fs){const o=ac.createOscillator();o.type=snd==1?'square':'triangle';o.frequency.value=f*(snd==1&&lv==2?1.12:1);o.connect(g);o.start(t);o.stop(t+d+.02);keep(o)}
 }
-let lastB=null,alt=0,song=null,cur=-1,endT=0,tok=0,lock=null;
+let lastB=null,alt=0,song=null,cur=-1,endT=0,tok=0,lock=null,T0=0,rounds=0,rang=false,done=false,ringT=0;
 function bass(t,m,dur,v,gh){
   const z=Z[S.tone==1?'s':'f'],ks=Object.keys(z).map(Number).sort((a,b)=>Math.abs(a-m)-Math.abs(b-m)||a-b);if(!ks.length)return;
   // sulle note ripetute alterna due campioni vicini, così non suonano fotocopiate
@@ -283,7 +298,17 @@ function line(s,b){ // battuta di basso adattata al metro
   return m.flatMap(x=>p.slice(x*4,x*4+4))}
 function deg(k,c,nx){const r=low(c[0]),q=Q[c[1]],dn=(m)=>m<28?m+12:m;
   return{R:r,8:r+12,3:r+q[1],5:r+7,6:r+9,7:r+q[2],l:dn(r-12+q[2]),L:dn(r-5),A:low(nx[0])-1<28?29:low(nx[0])-1}[k]}
+// campanello: va per conto suo, così si sente anche quando il metronomo si ferma
+function bell(t,n=1){bus.bell.gain.setValueAtTime(Math.pow(S.tm.vol/100,1.6)*.9,ac.currentTime);
+  for(let k=0;k<n;k++)for(const[m,a,d]of[[1,.5,1.8],[2.01,.25,1.1],[2.76,.22,.7],[5.4,.12,.3]]){const o=ac.createOscillator(),g=ac.createGain(),s=t+k*.32;o.frequency.value=1180*m;
+    g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(a,s+.002);g.gain.exponentialRampToValueAtTime(.0005,s+d);o.connect(g);g.connect(bus.bell);o.start(s);o.stop(s+d+.05)}}
+function timer2(){ // scadenza misurata sull'orologio audio
+  if(song||!T0||!S.tm.mode)return;const end=T0+S.tm.sec,now=ac.currentTime;
+  if(!rang&&end<now+.13){rang=true;bell(Math.max(end,now),S.tm.mode==1?2:1)}
+  if(now>=end){if(S.tm.mode==1){done=true;stop();return}
+    while(T0+S.tm.sec<=now){T0+=S.tm.sec;rounds++}rang=false;ringT=now}}
 function sched(){
+  timer2();if(!play)return;
   if(nextT<ac.currentTime-.2)nextT=ac.currentTime+.05;
   if(endT){if(ac.currentTime>=endT)stop();return}
   const bt=song?song.beats:S.beats;
@@ -305,6 +330,7 @@ function sched(){
         const s=d/4,at=t+d*pos[i],gh=k=='x';
         bass(at+(j?Math.random()*.006:0),gh?low(c[0]):deg(k,c,nx),gh?s*.45:s*(h>1?h*.96:.8),(gh?.3:j==0?1:i%2?.72:.84)*(.95+Math.random()*.08),gh)}
     }
+    if(!cnt&&S.tm.mode&&!T0)T0=t;
     vis.push({t,B,cnt,s:cs,b:cb,ns:nb[1]?-1:nb[0],now:cname(c),nx:cname(nx)});
     nextT+=d;if(++beat>=S.beats){beat=0;if(cnt)countLeft--;else{bar++;[cs,cb]=nb}}
   }
@@ -312,7 +338,7 @@ function sched(){
 async function start(sg=null){
   const k=++tok;if(!ac)init();
   const r=ac.resume();await Promise.race([r,new Promise(f=>setTimeout(f,600))]);if(!sg)await ready.catch(()=>{});
-  if(k!=tok)return;song=sg;endT=0;vols();
+  if(k!=tok)return;song=sg;endT=0;T0=rounds=ringT=0;rang=done=false;vols();
   beat=bar=cb=0;lastB=null;cs=first();countLeft=S.count&&!song?1:0;padKey='';padOn.clear();vis=[];
   const t=ac.currentTime;out.gain.cancelScheduledValues(t);out.gain.setValueAtTime(1,t+.06);nextT=t+.1;play=true;ui();sched();requestAnimationFrame(draw);
   awake();
@@ -321,7 +347,7 @@ async function start(sg=null){
 function awake(){const w=play||S.view=='live';
   if(!w){try{lock&&lock.release()}catch(e){}lock=null}
   else if(!document.hidden&&(!lock||lock.released))try{navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}catch(e){}}
-function stop(){tok++;if(!play)return;play=false;endT=0;const t=ac.currentTime;out.gain.cancelScheduledValues(t);out.gain.setTargetAtTime(0,t,.012);
+function stop(){tok++;if(!play)return;play=false;endT=T0=0;const t=ac.currentTime;out.gain.cancelScheduledValues(t);out.gain.setTargetAtTime(0,t,.012);
   for(const s of live){try{s.stop(t+.055)}catch(e){}}live.clear();padOn.clear();vis=[];song=null;awake();ui()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(play&&ac.state!='running')ac.resume();awake()});
 
@@ -397,7 +423,15 @@ const lamps=$('lamps');
 function draw(){if(!play)return;const lag=ac.outputLatency||0;let e;while(vis.length&&vis[0].t+lag<=ac.currentTime)e=vis.shift();
   if(e&&song){[...$('llamps').children].forEach((l,i)=>l.className=i==e.B?'on':'');$('lbar').textContent=song.bars?`Battuta ${e.bar+1} di ${song.bars}`:`Battuta ${e.bar+1}`}
   else if(e){[...lamps.children].forEach((l,i)=>l.className=i==e.B?'on':'');$('lab').textContent=e.cnt?'Si parte con':'Accordo';$('now').textContent=e.now;$('next').textContent=e.nx;$('nlab').textContent=!e.cnt&&e.ns>=0?'Poi '+SN[e.ns].toLowerCase():'Prossimo';form(e.cnt?null:e)}
+  if(!song)strip();
   requestAnimationFrame(draw)}
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function strip(){const m=S.tm.mode,d=S.tm.sec;$('tstrip').hidden=!m;if(!m)return;
+  const el=play&&T0?Math.max(0,ac.currentTime-T0):done?d:0,tx=done?'0:00':mmss(Math.min(d,Math.ceil(d-el-.001)));
+  if($('tleft').textContent!=tx)$('tleft').textContent=tx;
+  $('tfill').style.transform=`scaleX(${Math.max(0,1-el/d)})`;
+  const r=done?'Tempo finito':m==2?'Giro '+(rounds+1):'Poi si ferma';if($('tround').textContent!=r)$('tround').textContent=r;
+  $('tstrip').className=done||(play&&ringT&&ac.currentTime-ringT<2)?'ring':''}
 function form(e){$('form').innerHTML=S.sec.map((x,s)=>{const off=S.mode&&first()!=s&&!(e&&e.s==s),cur=e&&e.s==s;
   return`<div class="${off?'off':cur?'cur':''}" style="--n:${x.len}">${SN[s]} ${cur?e.b+1+'/':''}${x.len}<p>${Array.from({length:x.len},(_,i)=>`<i class="${cur&&i==e.b?'on':cur&&i<e.b?'done':''}"></i>`).join('')}</p></div>`}).join('')}
 const TN=[[60,'Largo'],[76,'Adagio'],[92,'Andante, funk lento'],[108,'Moderato, funk'],[126,'Allegro, disco'],[168,'Vivace'],[999,'Presto']];
@@ -410,6 +444,9 @@ function ui(){
   for(const k of SEL)$(k).value=S[k];
   S.sec.forEach((x,s)=>{for(const k of['groove','key','prog'])$(k+s).value=x[k];$('len'+s).textContent=x.len+' battute';$('ldn'+s).disabled=x.len<=2;$('lup'+s).disabled=x.len>=32});
   MODES.forEach((m,i)=>$('mo'+i).setAttribute('aria-pressed',i==S.mode));
+  strip();TM.forEach((m,i)=>$('tm'+i).setAttribute('aria-pressed',i==S.tm.mode));
+  $('thelp').textContent=TH[S.tm.mode];$('tset').hidden=!S.tm.mode;$('tdur').textContent=mmss(S.tm.sec);$('tvol').value=S.tm.vol;
+  $('tdn').disabled=S.tm.sec<=15;$('tup').disabled=S.tm.sec>=5400;TP.forEach((m,i)=>$('tp'+i).setAttribute('aria-pressed',m*60==S.tm.sec));
   $('swing').value=S.swing;$('swl').textContent='Swing dei sedicesimi: '+(S.swing==50?'dritto':S.swing+'%');
   $('count').setAttribute('aria-pressed',S.count);
   for(const[c]of CH){$('v-'+c).value=S.vol[c];$('m-'+c).setAttribute('aria-pressed',!S.mute[c]);$('m-'+c).textContent=S.mute[c]?'Muto':'Attivo'}
@@ -417,6 +454,7 @@ function ui(){
   REGS.forEach((r,i)=>$('r'+i).setAttribute('aria-pressed',r[1].join()==S.bars.join()));
   LES.forEach((r,i)=>$('l'+i).setAttribute('aria-pressed',i==S.les));
 }
+const TM=['Spento','Ferma tutto','Ripeti'],TP=[1,2,5,10,15],TH=['Il metronomo va avanti finché non lo fermi.','Alla fine del tempo suona il campanello e il metronomo si ferma.','Alla fine del tempo suona il campanello, il metronomo continua e il timer riparte.'];
 const SEL=['tone','beats','sub','where','csound'];
 const opt=(id,a)=>$(id).innerHTML=a.map((x,i)=>`<option value="${i}">${x}</option>`).join('');
 $('modes').innerHTML=MODES.map((m,i)=>`<button id="mo${i}">${m}</button>`).join('');
@@ -433,6 +471,14 @@ for(const k of SEL)$(k).onchange=e=>{S[k]=k=='where'?e.target.value:+e.target.va
 for(const s of[0,1]){for(const k of['groove','key','prog'])$(k+s).onchange=e=>{S.sec[s][k]=+e.target.value;upd()};
   for(const[id,d]of[['ldn',-2],['lup',2]])$(id+s).onclick=()=>{S.sec[s].len=Math.max(2,Math.min(32,S.sec[s].len+d));upd()}}
 MODES.forEach((m,i)=>$('mo'+i).onclick=()=>{S.mode=i;upd()});
+$('tmodes').innerHTML=TM.map((m,i)=>`<button id="tm${i}">${m}</button>`).join('');
+$('tpre').innerHTML=TP.map((m,i)=>`<button id="tp${i}">${m} min</button>`).join('');
+// ogni modifica fa ripartire il conto dal prossimo tempo
+const retime=()=>{T0=rounds=ringT=0;rang=done=false;upd()};
+TM.forEach((m,i)=>$('tm'+i).onclick=()=>{S.tm.mode=i;retime()});
+TP.forEach((m,i)=>$('tp'+i).onclick=()=>{S.tm.sec=m*60;retime()});
+for(const[id,d]of[['tdn',-15],['tup',15]])$(id).onclick=()=>{S.tm.sec=lim(S.tm.sec+d,15,5400,300);retime()};
+$('tvol').oninput=e=>{S.tm.vol=+e.target.value;upd()};$('tvol').onchange=()=>{if(!ac)init();ac.resume();bell(ac.currentTime+.05)};
 $('tempo').oninput=e=>{S.bpm=+e.target.value;upd()};
 $('swing').oninput=e=>{S.swing=+e.target.value;upd()};
 $('count').onclick=()=>{S.count=!S.count;upd()};
